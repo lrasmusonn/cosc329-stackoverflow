@@ -75,47 +75,31 @@ def calculate_activity(df):
     return activity, questions_asked, answers_given
 
 
-def filter_graph(graph, activity):
-    largest_component = max(
-        nx.weakly_connected_components(graph),
-        key=len
+def filter_graph(graph, df, activity):
+    components = list(
+        nx.weakly_connected_components(graph)
     )
 
-    connected_graph = graph.subgraph(
-        largest_component
-    ).copy()
+    best_component = None
+    most_questions = -1
 
-    start_user = max(
-        connected_graph.nodes(),
-        key=lambda user: activity.get(user, 0)
-    )
+    for component in components:
+        # Keep components close to the desired graph size
+        if len(component) > TOP_USERS:
+            continue
 
-    selected = []
-    queue = [start_user]
-    seen = {start_user}
+        users = set(component)
 
-    while queue and len(selected) < TOP_USERS:
-        current = queue.pop(0)
-        selected.append(current)
+        question_count = df[
+            df["asker_id"].isin(users)
+            & df["answerer_id"].isin(users)
+        ]["question_id"].nunique()
 
-        neighbors = (
-            set(connected_graph.predecessors(current))
-            | set(connected_graph.successors(current))
-        )
+        if question_count > most_questions:
+            most_questions = question_count
+            best_component = component
 
-        neighbors = sorted(
-            neighbors,
-            key=lambda user: activity.get(user, 0),
-            reverse=True
-        )
-
-        for neighbor in neighbors:
-            if neighbor not in seen:
-                seen.add(neighbor)
-                queue.append(neighbor)
-
-    return connected_graph.subgraph(selected).copy()
-
+    return graph.subgraph(best_component).copy()
 
 def calculate_metrics(graph):
     in_centrality = nx.in_degree_centrality(graph)
@@ -126,6 +110,16 @@ def calculate_metrics(graph):
         normalized=True,
         method="svd"
     )
+
+    hubs = {
+        user: 0 if abs(value) < 1e-10 else value
+        for user, value in hubs.items()
+    }
+
+    authorities = {
+        user: 0 if abs(value) < 1e-10 else value
+        for user, value in authorities.items()
+    }
 
     return in_centrality, out_centrality, hubs, authorities
 
@@ -247,8 +241,15 @@ def main():
 
     filtered_graph = filter_graph(
         graph,
+        df,
         activity
     )
+    displayed_users = set(filtered_graph.nodes())
+
+    displayed_questions = df[
+        df["asker_id"].isin(displayed_users)
+        & df["answerer_id"].isin(displayed_users)
+    ]["question_id"].nunique()
 
     in_centrality, out_centrality, hubs, authorities = (
         calculate_metrics(filtered_graph)
@@ -277,6 +278,11 @@ def main():
 
     print("Displayed nodes:", filtered_graph.number_of_nodes())
     print("Displayed edges:", filtered_graph.number_of_edges())
+
+    print(
+        "Questions represented in displayed network:",
+        displayed_questions
+    )
 
     print("\nTop users:")
 

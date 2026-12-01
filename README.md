@@ -71,6 +71,12 @@ All 5 project tests currently pass.
 - Checks Bloom classification
 - Checks that Bloom output contains valid levels
 
+### `report/`
+
+#### `cs329 project report.pdf`
+
+Final project report containing the project methods, results, discussion, limitations, and conclusions
+
 ### `data/`
 
 #### `stackoverflow_python.csv`
@@ -191,8 +197,9 @@ The collected dataset contains:
 
 The displayed overall network contains:
 
-- 20 users
+- 19 users
 - 19 edges
+- 10 represented questions
 
 ### Bloom's Taxonomy Question Counts
 
