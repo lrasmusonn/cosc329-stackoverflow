@@ -13,42 +13,49 @@ def load_data():
     return pd.read_csv(INPUT_FILE)
 
 
+def create_user_labels(df):
+    user_ids = sorted(
+        set(df["asker_id"]) |
+        set(df["answerer_id"])
+    )
+
+    labels = {}
+
+    for number, user_id in enumerate(user_ids, start=1):
+        labels[user_id] = f"User_{number}"
+
+    return labels
+
+
 def build_graph(df):
     graph = nx.DiGraph()
 
-    user_names = {}
-
-    # Store names
-    for _, row in df.iterrows():
-        user_names[row["asker_id"]] = row["asker_name"]
-        user_names[row["answerer_id"]] = row["answerer_name"]
-
-    # Add directed edges: answerer -> asker
     for _, row in df.iterrows():
         answerer = row["answerer_id"]
         asker = row["asker_id"]
 
-        # Skip self-answers
         if answerer == asker:
             continue
 
         if graph.has_edge(answerer, asker):
             graph[answerer][asker]["weight"] += 1
         else:
-            graph.add_edge(answerer, asker, weight=1)
+            graph.add_edge(
+                answerer,
+                asker,
+                weight=1
+            )
 
-    return graph, user_names
+    return graph
 
 
 def calculate_activity(df):
-    # Number of unique questions asked by each user
     questions_asked = (
         df.groupby("asker_id")["question_id"]
         .nunique()
         .to_dict()
     )
 
-    # Number of answers given by each user
     answers_given = (
         df.groupby("answerer_id")["answer_id"]
         .count()
@@ -91,10 +98,9 @@ def filter_graph(graph, activity):
         current = queue.pop(0)
         selected.append(current)
 
-        neighbors = set(
-            connected_graph.predecessors(current)
-        ) | set(
-            connected_graph.successors(current)
+        neighbors = (
+            set(connected_graph.predecessors(current))
+            | set(connected_graph.successors(current))
         )
 
         neighbors = sorted(
@@ -126,7 +132,7 @@ def calculate_metrics(graph):
 
 def save_metrics(
     graph,
-    user_names,
+    user_labels,
     activity,
     questions_asked,
     answers_given,
@@ -139,8 +145,7 @@ def save_metrics(
 
     for user in graph.nodes():
         rows.append({
-            "user_id": user,
-            "user_name": user_names.get(user, str(user)),
+            "user": user_labels[user],
             "questions_asked": questions_asked.get(user, 0),
             "answers_given": answers_given.get(user, 0),
             "activity": activity.get(user, 0),
@@ -165,7 +170,7 @@ def save_metrics(
     return results
 
 
-def draw_graph(graph, user_names, activity):
+def draw_graph(graph, user_labels, activity):
     plt.figure(figsize=(14, 10))
 
     pos = nx.spring_layout(
@@ -184,19 +189,10 @@ def draw_graph(graph, user_names, activity):
         for u, v in graph.edges()
     ]
 
-    labels = {}
-
-    for node in graph.nodes():
-        name = user_names.get(node, str(node))
-        safe_name = name.encode(
-            "ascii",
-            errors="ignore"
-        ).decode().strip()
-
-        if safe_name == "":
-            safe_name = str(node)
-
-        labels[node] = safe_name
+    labels = {
+        node: user_labels[node]
+        for node in graph.nodes()
+    }
 
     nx.draw_networkx_nodes(
         graph,
@@ -241,7 +237,9 @@ def main():
 
     df = load_data()
 
-    graph, user_names = build_graph(df)
+    user_labels = create_user_labels(df)
+
+    graph = build_graph(df)
 
     activity, questions_asked, answers_given = (
         calculate_activity(df)
@@ -258,7 +256,7 @@ def main():
 
     results = save_metrics(
         filtered_graph,
-        user_names,
+        user_labels,
         activity,
         questions_asked,
         answers_given,
@@ -270,7 +268,7 @@ def main():
 
     draw_graph(
         filtered_graph,
-        user_names,
+        user_labels,
         activity
     )
 
@@ -281,10 +279,11 @@ def main():
     print("Displayed edges:", filtered_graph.number_of_edges())
 
     print("\nTop users:")
+
     print(
         results[
             [
-                "user_name",
+                "user",
                 "activity",
                 "in_degree_centrality",
                 "out_degree_centrality",

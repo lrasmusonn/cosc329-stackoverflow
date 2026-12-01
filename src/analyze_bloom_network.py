@@ -43,6 +43,18 @@ def build_graph(df):
 
     return graph, user_names
 
+def create_user_labels(df):
+    user_ids = sorted(
+        set(df["asker_id"]) |
+        set(df["answerer_id"])
+    )
+
+    labels = {}
+
+    for number, user_id in enumerate(user_ids, start=1):
+        labels[user_id] = f"User_{number}"
+
+    return labels
 
 def get_activity(df):
     questions_asked = (
@@ -117,24 +129,9 @@ def filter_graph(graph, activity):
 
     return connected_graph.subgraph(selected).copy()
 
-
-def safe_label(name, user_id):
-    name = str(name)
-
-    safe_name = name.encode(
-        "ascii",
-        errors="ignore"
-    ).decode().strip()
-
-    if safe_name == "":
-        return str(user_id)
-
-    return safe_name
-
-
 def draw_graph(
     graph,
-    user_names,
+    user_labels,
     activity,
     bloom_level
 ):
@@ -157,10 +154,7 @@ def draw_graph(
     ]
 
     labels = {
-        node: safe_label(
-            user_names.get(node, str(node)),
-            node
-        )
+        node: user_labels[node]
         for node in graph.nodes()
     }
 
@@ -214,6 +208,7 @@ def main():
 
     df = pd.read_csv(INPUT_FILE)
 
+    user_labels = create_user_labels(df)
     summary = []
 
     for bloom_level in BLOOM_LEVELS:
@@ -221,7 +216,7 @@ def main():
             df["bloom_level"] == bloom_level
         ]
 
-        graph, user_names = build_graph(level_df)
+        graph, _ = build_graph(level_df)
         activity = get_activity(level_df)
 
         filtered_graph = filter_graph(
@@ -231,7 +226,7 @@ def main():
 
         filename = draw_graph(
             filtered_graph,
-            user_names,
+            user_labels,
             activity,
             bloom_level
         )
